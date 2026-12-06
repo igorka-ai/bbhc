@@ -112,12 +112,22 @@ if (playerCount === 0) {
   db.insert(messages).values({ playerName: "Dave Chen", playerId: 3, content: "Anyone have spare pucks? Lost mine last game 😅", postedAt: new Date(Date.now() - 900000).toISOString() }).run();
 }
 
+// Never expose password hashes outside the server
+export type PublicPlayer = Omit<Player, "passwordHash">;
+export function toPublicPlayer(p: Player): PublicPlayer;
+export function toPublicPlayer(p: Player | undefined): PublicPlayer | undefined;
+export function toPublicPlayer(p: Player | undefined): PublicPlayer | undefined {
+  if (!p) return undefined;
+  const { passwordHash: _omit, ...rest } = p;
+  return rest;
+}
+
 export interface IStorage {
   // Players
-  getPlayers(): Player[];
-  getPlayer(id: number): Player | undefined;
-  createPlayer(data: InsertPlayer): Player;
-  updatePlayer(id: number, data: Partial<InsertPlayer>): Player | undefined;
+  getPlayers(): PublicPlayer[];
+  getPlayer(id: number): PublicPlayer | undefined;
+  createPlayer(data: InsertPlayer): PublicPlayer;
+  updatePlayer(id: number, data: Partial<InsertPlayer>): PublicPlayer | undefined;
   deletePlayer(id: number): void;
 
   // Games
@@ -128,22 +138,22 @@ export interface IStorage {
   deleteGame(id: number): void;
 
   // Attendance
-  getAttendanceForGame(gameId: number): (Attendance & { player: Player })[];
+  getAttendanceForGame(gameId: number): (Attendance & { player: PublicPlayer })[];
   upsertAttendance(gameId: number, playerId: number, status: string): Attendance;
 
   // Messages
-  getMessages(gameId?: number): (Message & { player?: Player })[];
+  getMessages(gameId?: number): (Message & { player?: PublicPlayer })[];
   createMessage(data: InsertMessage): Message;
   deleteMessage(id: number): void;
 }
 
 export const storage: IStorage = {
   // Players
-  getPlayers() { return db.select().from(players).all(); },
-  getPlayer(id) { return db.select().from(players).where(eq(players.id, id)).get(); },
-  createPlayer(data) { return db.insert(players).values(data).returning().get(); },
+  getPlayers() { return db.select().from(players).all().map(p => toPublicPlayer(p)); },
+  getPlayer(id) { return toPublicPlayer(db.select().from(players).where(eq(players.id, id)).get()); },
+  createPlayer(data) { return toPublicPlayer(db.insert(players).values(data).returning().get()); },
   updatePlayer(id, data) {
-    return db.update(players).set(data).where(eq(players.id, id)).returning().get();
+    return toPublicPlayer(db.update(players).set(data).where(eq(players.id, id)).returning().get());
   },
   deletePlayer(id) { db.delete(players).where(eq(players.id, id)).run(); },
 
@@ -160,7 +170,7 @@ export const storage: IStorage = {
   getAttendanceForGame(gameId) {
     const rows = db.select().from(attendance).where(eq(attendance.gameId, gameId)).all();
     return rows.map(row => {
-      const player = db.select().from(players).where(eq(players.id, row.playerId)).get()!;
+      const player = toPublicPlayer(db.select().from(players).where(eq(players.id, row.playerId)).get()!);
       return { ...row, player };
     });
   },
@@ -186,7 +196,7 @@ export const storage: IStorage = {
       ? db.select().from(messages).where(eq(messages.gameId, gameId)).orderBy(desc(messages.id)).all()
       : db.select().from(messages).orderBy(desc(messages.id)).all();
     return rows.map(row => {
-      const player = row.playerId ? db.select().from(players).where(eq(players.id, row.playerId)).get() : undefined;
+      const player = row.playerId ? toPublicPlayer(db.select().from(players).where(eq(players.id, row.playerId)).get()) : undefined;
       return { ...row, player };
     });
   },

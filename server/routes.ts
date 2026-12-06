@@ -64,18 +64,21 @@ export function registerRoutes(httpServer: Server, app: Express) {
       const result = insertPlayerSchema.safeParse(mapped);
       if (!result.success) return res.status(400).json({ error: result.error.flatten() });
       const player = storage.createPlayer(result.data);
-      const { passwordHash, ...safePlayer } = player;
-      return res.status(201).json({ ...safePlayer, firstName: body.firstName, skillLevel: body.skillLevel });
+      return res.status(201).json({ ...player, firstName: body.firstName, skillLevel: body.skillLevel });
     }
 
-    // Legacy form support
-    const result = insertPlayerSchema.safeParse(body);
+    // Legacy form support (admin roster form) — clients may never set a password hash directly
+    const { passwordHash: _ignoredHash, id: _ignoredId, ...legacyBody } = body ?? {};
+    const result = insertPlayerSchema.safeParse(legacyBody);
     if (!result.success) return res.status(400).json({ error: result.error.flatten() });
     res.status(201).json(storage.createPlayer(result.data));
   });
 
   app.patch("/api/players/:id", (req, res) => {
-    const player = storage.updatePlayer(Number(req.params.id), req.body);
+    // Clients may never change id or password hash through PATCH
+    const { passwordHash: _ignoredHash, id: _ignoredId, ...updates } = req.body ?? {};
+    if (Object.keys(updates).length === 0) return res.status(400).json({ error: "No updatable fields" });
+    const player = storage.updatePlayer(Number(req.params.id), updates);
     if (!player) return res.status(404).json({ error: "Not found" });
     res.json(player);
   });
