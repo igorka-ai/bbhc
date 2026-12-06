@@ -5,6 +5,8 @@ import { storage } from "./storage";
 import { insertPlayerSchema, insertGameSchema, insertMessageSchema } from "@shared/schema";
 import { z } from "zod";
 
+const VALID_POSITIONS = ["forward", "defense", "goalie"];
+
 export function registerRoutes(httpServer: Server, app: Express) {
   // ── Players ────────────────────────────────────────────────────────────────
   app.get("/api/players", (_req, res) => {
@@ -46,7 +48,7 @@ export function registerRoutes(httpServer: Server, app: Express) {
 
       const hash = await bcrypt.hash(password, 10);
       const name = `${body.firstName} ${body.lastName}`;
-      const position = body.position === "goalie" ? "goalie" : "skater";
+      const position = VALID_POSITIONS.includes(body.position) ? body.position : "skater";
       const notes = body.skillLevel ? `Skill level: ${body.skillLevel}` : undefined;
       const initials = `${body.firstName[0]}${body.lastName[0]}`.toUpperCase();
       const mapped = {
